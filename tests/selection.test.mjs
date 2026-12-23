@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {hzToPitch} from 'xencore';
 import {createNote,createEvent} from 'xencore/music';
 import {MIN_PITCH,MAX_PITCH} from 'xencore/project';
-import {selectionRect,segmentIntersectsRect,eventIntersectsRect,marqueeIds,groupBounds,groupShift,previewGroup} from '../selection.mjs';
+import {selectionRect,segmentIntersectsRect,eventIntersectsRect,marqueeIds,groupBounds,groupShift,previewGroup} from '../src/selection.mjs';
 const note=(id,start,pitch,duration=1)=>createNote({id,start,pitch,duration});
 const a=note('a',0,9000),b=note('b',2,9500);
 const c=createEvent({id:'c',start:1,duration:3,amplitude:.14,pitchCurve:[{offsetSeconds:0,pitch:8000},{offsetSeconds:1,pitch:10000}]});

@@ -3,7 +3,7 @@ import {pitchToHz, hzToPitch} from 'xencore';
 import * as music from 'xencore/music';
 import * as rhythm from 'xencore/rhythm';
 import * as project from 'xencore/project';
-import {createXenRoll} from '../index.mjs';
+import {createXenRoll} from '../src/index.mjs';
 
 /** A project from plain notes: [id, start, duration, pitch] or [id, start, duration, [[offset, pitch], …]]. */
 function document_(notes = [], {tempo = null, grids = null, context = null} = {}) {

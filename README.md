@@ -1,23 +1,53 @@
 # XenRoll
 
-The piano roll: the notes and curves of a [XenCore](https://github.com/NickVuci/XenCore) project over time and
-pitch, to see and to edit, on any page. It is plain JavaScript and uses XenCore and nothing else. XenStudio is the
-app around it. It lives in XenStudio's repository until it gets one of its own.
+A piano roll for any tuning: the notes and curves of a [XenCore](https://github.com/NickVuci/XenCore) project over
+time and pitch, to see and to edit, on any page. It is plain JavaScript and uses XenCore and nothing else.
+[XenStudio](https://github.com/NickVuci/XenStudio) is the app around it.
+
+**[Try it](https://nickvuci.github.io/XenRoll/)** · How to test and ship a change: [AGENTS.md](AGENTS.md)
+
+## On a page
+
+This is a whole page:
+
+```html
+<!doctype html>
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://nickvuci.github.io/XenRoll/lib/xenroll.css">
+<div id="roll" style="height: 400px"></div>
+<script type="module">
+  import {createXenRoll, music, project} from 'https://nickvuci.github.io/XenRoll/lib/xenroll.browser.js';
+
+  const {createPitchDocument, createPitchWorkstationSession} = project;
+  const session = createPitchWorkstationSession(createPitchDocument({project: music.createPitchContourProject()}));
+  const roll = createXenRoll(document.getElementById('roll'), {session});
+</script>
+```
+
+The session has the project, its edits and its undo history. The roll shows whatever is in it, whoever changed it,
+so a page can edit the same session, or put two rolls on it. The element needs a size.
+
+`lib/xenroll.browser.js` is one ES module, always the latest `main` that passed every test
+([version.json](https://nickvuci.github.io/XenRoll/lib/version.json) names the commit). XenCore is inside, in the
+version the roll was tested with, as `math`, `music`, `rhythm`, `transport` and `project`. Make the project with
+those: the roll doesn't know the notes of another copy. A page that can't load scripts from here, like a Claude
+artifact, carries the two files of `lib/` beside it.
+
+## In an app
+
+Install a [version tag](https://github.com/NickVuci/XenRoll/tags) of it and of XenCore as ordinary packages. Nothing
+has to be built:
+
+```json
+"xencore": "github:NickVuci/XenCore#v0.1.1",
+"xenroll": "github:NickVuci/XenRoll#v0.1.0"
+```
 
 ```js
 import {createPitchContourProject} from 'xencore/music';
 import {createPitchDocument, createPitchWorkstationSession} from 'xencore/project';
-import {createXenRoll} from './xenroll/index.mjs';
-
-const session = createPitchWorkstationSession(createPitchDocument({project: createPitchContourProject()}));
-const roll = createXenRoll(document.getElementById('roll'), {session});
+import {createXenRoll} from 'xenroll';   // and xenroll/xenroll.css
 ```
-
-The page also needs `xenroll.css`, and an element with a size. [`example/`](example/example.mjs) is that page with a
-few buttons: `npm start`, then open `/xenroll/example/`.
-
-The session has the project, its edits and its undo history. The roll shows whatever is in it, whoever changed it,
-so a page can edit the same session, or put two rolls on it.
 
 ## Options
 
@@ -54,7 +84,7 @@ All but `session` can be left out.
 - **Look:** `view`, `setView`, `pan`, `zoom`, `fit`, `fitSelection`, `resetView`, `setPlayhead(seconds, {follow})`
 - **Edit:** `tool`, `setTool`, `selection`, `select`, `selectAll`, `cycle`, `copy`, `paste`, `duplicate`, `delete`, `undo`,
   `redo`, `cancel`
-- **Know:** `busy`, `overlapping`, `canPaste`, `geometry()`, `locate(event)`
+- **Know:** `element`, `busy`, `overlapping`, `canPaste`, `geometry()`, `locate(event)`
 - **Draw:** `render`, `addOverlay`, `addLane`, `drawNavigators`, `destroy`
 
 Tools are `note`, `curve`, `select`, `erase` and `pan`. Their keys are N, C, V, E and H; F fits, the arrows pan, and
@@ -84,13 +114,12 @@ drawing units), and `text`, because the drawing is stretched and plain text woul
 
 Colours are the page's `--accent`, `--selected`, `--cursor`, `--grid`, `--axis`, `--text`, `--muted`, `--panel` and
 `--border`. Without them the roll has its own, for light and dark. To change only the roll, set `--xenroll-accent` and
-so on. The font is the page's.
+so on. The font is the one of the element it is in.
 
-## Changing it
+## What is where
 
-It is strict: `npm test`, and `npm run test:roll`, which draws, moves, pinches and types on an empty page and takes a few
-seconds. CI runs that in Chromium, Firefox and WebKit. `index.mjs` lists what a page may import; everything else can
-change without notice. Tests keep both sides of that line: the roll imports only XenCore, and XenStudio only `index.mjs`.
+A page uses what [`src/index.mjs`](src/index.mjs) exports: `createXenRoll`, and a few helpers for controls of its own,
+such as exact view ranges and note fields. Everything else in `src/` can change without notice.
 
 | File | What is in it |
 |---|---|
@@ -100,3 +129,5 @@ change without notice. Tests keep both sides of that line: the roll imports only
 | `gestures`, `snapping`, `commands`, `selection`, `precision` | What the pointer does, and the edit it becomes |
 | `editing` | Tools, selection, clipboard, keys |
 | `overlays`, `lanes`, `tip` | Drawings a page adds; the label beside the pointer |
+
+It grew inside XenStudio until December 2026. [Its earlier history is there.](https://github.com/NickVuci/XenStudio/commits/16864d9d92cea12163252482a70028ab24145ad2/xenroll)

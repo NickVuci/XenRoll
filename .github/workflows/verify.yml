@@ -1,0 +1,72 @@
+name: Verify XenRoll
+# check:    Node tests, then every browser check in Chromium, Firefox and WebKit: the roll on an empty page, the
+#           published library, and XenRoll's own page. About two minutes.
+# publish:  on main only, once that passes, the page and the library go to https://nickvuci.github.io/XenRoll/
+#           (needs Settings > Pages > Source: GitHub Actions).
+# tag:      then the version tag that apps install, if any file they install has changed.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Playwright's own image has the browsers and everything they need, so nothing is installed here. Its version
+    # has to be the one in package.json.
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:site
+      - run: npm run test:browser
+        env:
+          XEN_BROWSERS: chromium,firefox,webkit
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist/pages/
+
+  publish:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  tag:
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag this version, if the library changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(node scripts/next-tag.mjs)
+          if [ -z "$tag" ]; then echo "No change to the library since the last tag." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+          echo "Tagged $tag." >> "$GITHUB_STEP_SUMMARY"

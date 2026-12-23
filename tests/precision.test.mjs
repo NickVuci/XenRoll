@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hzToPitch,pitchToHz} from 'xencore';
 import {createEvent,createNote} from 'xencore/music';
-import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from '../precision.mjs';
+import {resizeFromLeft,numericalEdit,anchoredView,segmentDistance} from '../src/precision.mjs';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 const e=createEvent({id:'a',start:2,duration:2,amplitude:.14,pitchCurve:[
  {offsetSeconds:0,pitch:hzToPitch(220)},{offsetSeconds:1,pitch:hzToPitch(440)}]});

@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import * as music from 'xencore/music';
 import * as r from 'xencore/rhythm';
 import {createPitchDocument,createPitchWorkstationSession} from 'xencore/project';
-import {moveCommand,resizeCommand} from '../commands.mjs';
-import {groupBounds} from '../selection.mjs';
+import {moveCommand,resizeCommand} from '../src/commands.mjs';
+import {groupBounds} from '../src/selection.mjs';
 
 const grid=r.createReferenceCollection([{id:'main',grid:r.createReferenceGrid({period:4,levels:[r.equalReferenceLevel(4,4,{id:'pulse',parentId:'cycle'})]})}]);
 const pulse=[{gridId:'main',levelId:'pulse'}];

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {hzToPitch} from 'xencore';
 import {createNote,createEvent} from 'xencore/music';
-import {viewportFromRanges,viewportRanges,fitEvents} from '../viewport.mjs';
+import {viewportFromRanges,viewportRanges,fitEvents} from '../src/viewport.mjs';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 test('exact viewport conversions, boundaries, and invalid drafts',()=>{
  const input={start:2.125,end:7.75,lowHz:157.25,highHz:907.5},v=viewportFromRanges(input),r=viewportRanges(v);

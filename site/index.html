@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XenRoll — Nick Vuci</title>
+<meta name="description" content="A piano roll for any tuning, on any page. Draw, bend and move notes over just intonation or any equal tuning.">
+<script>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Montserrat:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="./lib/xenroll.css">
+<link rel="stylesheet" href="./page.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="home" href="https://nickvuci.com" target="_blank" rel="noopener" aria-label="Nick Vuci — nickvuci.com">
+    <svg class="mark" width="44" aria-hidden="true" viewBox="-9.89 0 209.79 80"><defs><clipPath id="nvc"><rect x="-29.89" y="0" width="249.79" height="80"/></clipPath><linearGradient id="nvg" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="118" y2="0"><stop offset="0" style="stop-color:var(--brand-blue)"/><stop offset="1" style="stop-color:var(--gold)"/></linearGradient></defs><polyline clip-path="url(#nvc)" points="-17.74,102.14 0,72.14 38,7.86 76,72.14 114,7.86 152,72.14 190,7.86 207.74,-22.14" fill="none" stroke="url(#nvg)" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="10"/></svg>
+    <span class="wm"><span class="n">Nick</span> <span class="v">Vuci</span></span>
+  </a>
+  <span class="name">XenRoll</span>
+  <button type="button" id="theme" class="theme-toggle" aria-pressed="false" aria-label="Switch to dark theme" title="Switch to dark theme">
+    <svg class="ti ti-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M19.5 14.2A7.5 7.5 0 0 1 9.8 4.5a7.5 7.5 0 1 0 9.7 9.7Z"/></svg>
+    <svg class="ti ti-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
+  </button>
+</header>
+
+<main>
+  <section class="work" aria-label="Try it">
+    <div class="tools">
+      <div class="seg" id="tools" role="group" aria-label="Tool">
+        <button type="button" data-tool="note">Note</button><button type="button" data-tool="curve">Curve</button><button type="button" data-tool="select">Select</button><button type="button" data-tool="erase">Erase</button><button type="button" data-tool="pan">Pan</button>
+      </div>
+      <div class="seg num" id="tunings" role="group" aria-label="Tuning">
+        <button type="button" data-tuning="just">Just</button><button type="button" data-tuning="12">12-EDO</button><button type="button" data-tuning="22">22-EDO</button><button type="button" data-tuning="31">31-EDO</button><button type="button" data-tuning="free">Free</button>
+      </div>
+    </div>
+    <div id="roll"></div>
+    <div id="overview"></div>
+    <div class="line"><p id="said" role="status">Drag to draw a note.</p><button type="button" id="fit" class="quiet">Show all</button></div>
+  </section>
+
+  <section class="about">
+    <div class="eyebrow">Library</div>
+    <h1>A piano roll for any tuning</h1>
+    <p>XenRoll shows notes and curves over time and pitch, and lets you draw, move, bend and erase them. Pitch is never rounded to twelve steps: snap to any tuning, or to none. The page around it decides what it plays, and can add drawings and lanes of its own, like the chord names here.</p>
+    <p>It is the roll in <a href="/XenStudio/">XenStudio</a>, where you can also save, record and export. Nothing you draw on this page is kept.</p>
+    <h2>Put it on a page</h2>
+    <p>This is a whole page. The library is always the latest version that passed every test, with the <a href="/XenCore/">XenCore</a> it was tested with inside.</p>
+    <pre><code id="snippet"></code></pre>
+    <p><a href="https://github.com/NickVuci/XenRoll#readme">Guide</a> · <a href="https://github.com/NickVuci/XenRoll">Source on GitHub</a> · <a href="./lib/version.json">Version now live</a></p>
+  </section>
+</main>
+
+<div class="controlbar">
+  <button type="button" id="undo" class="btn">Undo</button>
+  <button type="button" id="play" class="btn primary">Play</button>
+  <button type="button" id="redo" class="btn">Redo</button>
+</div>
+<script type="module" src="./page.mjs"></script>
+</body>
+</html>

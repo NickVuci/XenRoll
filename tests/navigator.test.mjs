@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from '../navigator.mjs';
+import {navigatorDomain,navigatorInterval,dragInterval,intervalView,intervalFractions} from '../src/navigator.mjs';
 const v={start:2,span:4,low:9000,range:1200};
 test('time navigator domain grows with content, view and position',()=>{
  const a=navigatorDomain(v,3,'time'),b=navigatorDomain(v,1000,'time'),c=navigatorDomain({...v,start:500},0,'time',900);

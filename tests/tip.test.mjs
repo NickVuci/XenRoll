@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tooltipPosition} from '../tip.mjs';
+import {tooltipPosition} from '../src/tip.mjs';
 const v={width:320,height:240},s={width:100,height:40};
 test('pointer tooltip sits away from pointer and flips at viewport edges',()=>{
  assert.deepEqual(tooltipPosition({x:30,y:40},s,v),{x:42,y:52});

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as r from 'xencore/rhythm';
 import {presetGrid} from 'xencore/project';
-import {GUIDE_PALETTE,dashFor,densityTiers,effectiveStyle,guideStyle,minimumGuides} from '../guide-style.mjs';
+import {GUIDE_PALETTE,dashFor,densityTiers,effectiveStyle,guideStyle,minimumGuides} from '../src/guide-style.mjs';
 
 test('display defaults: first guide keeps the accent, later ones get distinct colours',()=>{
  assert.equal(effectiveStyle(null,0,'rhythm').color,null);

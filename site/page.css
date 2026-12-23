@@ -1,0 +1,118 @@
+/* XenRoll's own page. Nick Vuci design-system tokens (Ivory and Nocturne), copied from the system's tokens.css. */
+:root {
+  --ground-start: #f7f4ec; --ground-end: #f7f4ec; --surface: #f7f4ec; --surface-raised: #fffdf8; --surface-sunk: #ece7db;
+  --ink: #121933; --ink-muted: #565c70; --hairline: #dcd5c6; --blue: #1640c8; --on-blue: #fffdf8; --brand-blue: #1640c8;
+  --gold: #b8892b; --gold-ink: #7a5a1c; --gold-soft: #efe4cb; --on-gold: #121933; --alert: #b42a12;
+  --burgundy: #6b1d34; --burgundy-ink: #6b1d34; --burgundy-mid: #7a2c40; --burgundy-soft: #f3e4e8; --burgundy-wash: #faf2f3;
+  --font-display: "Cormorant Garamond", "EB Garamond", Garamond, "Times New Roman", serif;
+  --font-sans: "Montserrat", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground-start: #1e1f26; --ground-end: #283c63; --surface: #232d44; --surface-raised: #1e1f26; --surface-sunk: #181920;
+    --ink: #f0f0f0; --ink-muted: #a8dadc; --hairline: #e9c56a5b; --blue: #a8dadc; --on-blue: #1e1f26;
+    --gold: #e9c46a; --gold-ink: #e9c46a; --gold-soft: #e9c46a33; --on-gold: #1e1f26; --alert: #ff8a6a;
+    --burgundy: #f4a261; --burgundy-ink: #e9c46a; --burgundy-mid: #f4a261; --burgundy-soft: #e9c56a5b; --burgundy-wash: #ffffff0a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground-start: #1e1f26; --ground-end: #283c63; --surface: #232d44; --surface-raised: #1e1f26; --surface-sunk: #181920;
+  --ink: #f0f0f0; --ink-muted: #a8dadc; --hairline: #e9c56a5b; --blue: #a8dadc; --on-blue: #1e1f26;
+  --gold: #e9c46a; --gold-ink: #e9c46a; --gold-soft: #e9c46a33; --on-gold: #1e1f26; --alert: #ff8a6a;
+  --burgundy: #f4a261; --burgundy-ink: #e9c46a; --burgundy-mid: #f4a261; --burgundy-soft: #e9c56a5b; --burgundy-wash: #ffffff0a;
+  color-scheme: dark;
+}
+
+/* The roll takes its colours from these. */
+:root {
+  --accent: var(--blue); --selected: var(--burgundy); --cursor: var(--gold-ink); --text: var(--ink); --muted: var(--ink-muted);
+  --axis: var(--ink-muted); --panel: var(--surface-raised); --border: var(--burgundy-soft);
+  --grid: color-mix(in srgb, var(--ink-muted) 22%, transparent);
+}
+#roll { height: 440px; height: clamp(300px, 100svh - 330px, 620px); background: var(--surface-sunk); font-family: var(--font-mono); }
+/* What this page adds to it: the chord lane. */
+.chord { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--border); vector-effect: non-scaling-stroke; }
+.chord-name { fill: var(--text); text-anchor: middle; font-weight: 500; pointer-events: none; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { min-height: 100vh; display: flex; flex-direction: column; background: var(--surface);
+  background-image: linear-gradient(135deg, var(--ground-start), var(--ground-end)); background-attachment: fixed;
+  color: var(--ink); font: 400 15px/26px var(--font-sans); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+a { color: var(--blue); }
+
+/* App bar */
+.appbar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--surface-raised); border-bottom: 1px solid var(--burgundy-soft); }
+.home { display: flex; align-items: center; gap: 14px; text-decoration: none; flex: none; }
+.mark { display: block; }
+.wm { font: 400 18px/1 var(--font-sans); letter-spacing: .18em; white-space: nowrap; }
+.wm .n { color: var(--brand-blue); } .wm .v { color: var(--gold); }
+.name { padding-left: 14px; border-left: 1px solid var(--burgundy-soft); font: 400 18px/1 var(--font-sans); letter-spacing: .18em; }
+.theme-toggle { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-left: auto; cursor: pointer;
+  color: var(--ink-muted); background: transparent; border: 1px solid var(--burgundy-soft); border-radius: 2px;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease; }
+.theme-toggle:hover { color: var(--gold); border-color: var(--gold); }
+.ti { grid-area: 1/1; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity .3s ease, transform .3s ease; }
+.ti-sun { opacity: 0; transform: rotate(-45deg) scale(.8); }
+.theme-toggle.is-dark { color: var(--gold); background: var(--gold-soft); border-color: var(--gold); }
+.theme-toggle.is-dark:hover { color: var(--on-gold); background: var(--gold); }
+.theme-toggle.is-dark .ti-moon { opacity: 0; transform: rotate(45deg) scale(.8); }
+.theme-toggle.is-dark .ti-sun { opacity: 1; transform: none; }
+
+/* The work: the roll goes from edge to edge */
+main { flex: 1; min-width: 0; }
+.tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 8px 16px; }
+.seg { display: flex; gap: 2px; padding: 2px; background: var(--burgundy-wash); border: 1px solid var(--burgundy-soft); border-radius: 2px; }
+.seg button { flex: 1; min-height: 36px; padding: 0 14px; border: 0; border-radius: 1px; background: transparent; color: var(--ink); font: 500 13px/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.seg.num button { font-family: var(--font-mono); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: var(--on-blue); }
+.line { display: flex; align-items: center; gap: 16px; padding: 4px 16px; border-bottom: 1px solid var(--burgundy-soft); }
+#said { flex: 1; min-width: 0; margin: 0; height: 36px; font: 500 13px/18px var(--font-sans); color: var(--ink-muted); display: grid; align-content: center; overflow: hidden; }
+#said[data-error="true"] { color: var(--alert); }
+.quiet { flex: none; min-height: 36px; padding: 0; border: 0; background: none; color: var(--blue); font: 500 13px/1 var(--font-sans); cursor: pointer; }
+.quiet:hover { text-decoration: underline; }
+
+/* Below it: what it is */
+.about { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; }
+.eyebrow { font: 600 12px/16px var(--font-sans); letter-spacing: .18em; text-transform: uppercase; color: var(--gold-ink); }
+h1 { font: 500 36px/42px var(--font-display); color: var(--burgundy-ink); margin: 8px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--burgundy-soft); }
+h2 { font: 600 24px/30px var(--font-display); color: var(--burgundy-ink); margin: 40px 0 8px; }
+p { margin: 0 0 16px; }
+pre { margin: 0 0 16px; padding: 16px; overflow-x: auto; background: var(--surface-sunk); border: 1px solid var(--hairline); border-radius: 2px; }
+code { font: 400 13px/20px var(--font-mono); }
+
+/* Control bar */
+.controlbar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: center; gap: 16px; padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+  background: var(--surface-raised); border-top: 1px solid var(--burgundy-soft); }
+.btn { min-width: 132px; min-height: 42px; padding: 0 18px; font: 500 14px/1 var(--font-sans); letter-spacing: .04em; cursor: pointer;
+  color: var(--burgundy-ink); background: transparent; border: 1px solid var(--burgundy-mid); border-radius: 2px; }
+.btn:hover:not(:disabled) { background: var(--burgundy-wash); }
+.btn.primary { min-width: 156px; color: var(--on-blue); background: var(--blue); border-color: var(--blue); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: default; }
+:root[data-theme="dark"] .btn:not(.primary) { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+:root[data-theme="dark"] .btn:not(.primary):hover:not(:disabled) { color: var(--on-gold); background: var(--gold); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .btn:not(.primary) { color: var(--gold); border-color: var(--gold); background: var(--gold-soft); }
+  :root:not([data-theme="light"]) .btn:not(.primary):hover:not(:disabled) { color: var(--on-gold); background: var(--gold); }
+}
+
+@media (max-width: 760px) {
+  .tools { padding: 8px; gap: 6px; }
+  .seg { width: 100%; }
+  .seg button { padding: 0 4px; }
+  #roll { height: clamp(300px, 100svh - 372px, 620px); }
+}
+@media (max-width: 560px) {
+  .appbar, .home { gap: 10px; }
+  .name { padding-left: 10px; font-size: 15px; letter-spacing: .1em; }
+  .theme-toggle { width: 32px; height: 32px; }
+  h1 { font-size: 30px; line-height: 36px; }
+  .controlbar { gap: 8px; }
+  .btn, .btn.primary { min-width: 0; flex: 1; padding: 0 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .ti, .theme-toggle { transition: none; } }

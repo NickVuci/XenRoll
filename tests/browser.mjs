@@ -1,41 +1,69 @@
-// XenRoll on an empty page, with a real browser and a real pointer. XenCore is all it has.
+// XenRoll with a real browser and a real pointer: on an empty page, where XenCore is all it has; from the
+// library that is published; and on its own page.
 //
-//   npm run test:roll                                  in Chromium
-//   XEN_BROWSERS=chromium,firefox,webkit npm run test:roll
-//   npm run test:roll -- lanes                         only the checks with this in their name
+//   npm run test:browser                                  in Chromium
+//   XEN_BROWSERS=chromium,firefox,webkit npm run test:browser
+//   npm run test:browser -- lanes                         only the checks with this in their name
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {SITE, buildSite, wholePage} from '../scripts/build-site.mjs';
+import {siteFile} from '../scripts/serve.mjs';
 
 const playwright = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href : 'playwright');
-const root = fileURLToPath(new URL('../../', import.meta.url)), only = process.argv[2];
-const bundle = entry => build({absWorkingDir: root, entryPoints: [entry], bundle: true, format: 'iife', target: ['es2022'], write: false, metafile: true, legalComments: 'none'});
-const [kit, example] = await Promise.all([bundle('xenroll/tests/page.mjs'), bundle('xenroll/example/example.mjs')]);
-const css = await readFile(new URL('../xenroll.css', import.meta.url), 'utf8');
+const root = fileURLToPath(new URL('../', import.meta.url)), only = process.argv[2], text = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
+const [kit] = await Promise.all([build({absWorkingDir: root, entryPoints: ['tests/page.mjs'], bundle: true, format: 'iife', target: ['es2022'], write: false, metafile: true, legalComments: 'none'}), buildSite()]);
 const files = {
   '/': ['text/html', '<!doctype html><title>Empty</title><link rel=stylesheet href=/xenroll.css><style>body{margin:0;font:14px sans-serif}#roll,#second{width:900px;height:500px}#second{height:300px}</style><div id=roll></div><div id=second></div><script src=/kit.js></script>'],
   '/kit.js': ['text/javascript', kit.outputFiles[0].text],
-  '/example/': ['text/html', (await readFile(new URL('../example/index.html', import.meta.url), 'utf8')).replace('type="module" src="./example.mjs"', 'src="/example.js"')],
-  '/example.js': ['text/javascript', example.outputFiles[0].text],
-  '/xenroll.css': ['text/css', css],
+  '/xenroll.css': ['text/css', await text('src/xenroll.css')],
+  '/readme/': ['text/html', wholePage()],
 };
-const server = createServer((request, response) => {
-  const found = files[request.url];
-  response.writeHead(found ? 200 : 404, {'content-type': (found?.[0] ?? 'text/plain') + '; charset=utf-8'});
-  response.end(found?.[1] ?? '');
+const server = createServer(async (request, response) => {
+  const found = files[request.url], site = request.url.startsWith('/site/') ? await siteFile(SITE, request.url.slice(5)) : null;
+  response.writeHead(found || site ? 200 : 404, {'content-type': found ? found[0] + '; charset=utf-8' : site?.type ?? 'text/plain'});
+  response.end(found?.[1] ?? site?.body ?? '');
 });
 await new Promise(ready => server.listen(0, '127.0.0.1', ready));
 const url = 'http://127.0.0.1:' + server.address().port;
+
+// Nothing is fetched from outside. The published library is the one just built, and the sound that XenRoll's own
+// page asks XenSound for is written down instead of played.
+const SILENT = `export function createXenAudioEngine() {
+  const heard = window.heard = [], now = () => performance.now() / 1000, voice = v => { heard.push(v); return {retuneHz(hz) { v.last = hz; }, release() { v.done = true; }}; };
+  let running = false;
+  return {getStatus: () => ({state: running ? 'running' : 'suspended', clockRevision: 1}), async prepare() { running = true; }, currentTime: now, audibleTime: now,
+    groupRevision: () => 1, cancelGroup() {}, startVoiceHz: (hz, options) => voice({hz, ...options}), scheduleFrequencyVoices: list => list.map(voice)};
+}`;
+async function outside(context) {
+  await context.route(address => address.origin !== url, async route => {
+    const address = route.request().url(), ours = 'https://nickvuci.github.io/XenRoll/', headers = {'access-control-allow-origin': '*'};
+    const file = address.startsWith(ours) ? await siteFile(SITE, '/' + address.slice(ours.length)) : null;
+    if (file) return route.fulfill({headers, contentType: file.type, body: file.body});
+    if (address === 'https://nickvuci.github.io/XenSound/lib/xensound.browser.js') return route.fulfill({headers, contentType: 'text/javascript', body: SILENT});
+    if (address.startsWith('https://fonts.googleapis.com/')) return route.fulfill({contentType: 'text/css', body: ''});
+    return route.abort();
+  });
+}
 
 const near = (actual, expected, within, what) => assert.ok(Math.abs(actual - expected) <= within, what + ': ' + actual + ', expected ' + expected + ' ± ' + within);
 // Pitches are cents above 1 Hz. An empty roll shows 110 Hz (8138) to 880 Hz (11738).
 
 // ---- Checks ----------------------------------------------------------------------------------------------
 const checks = {
-  async 'the page has only XenCore and the roll'() {
-    for (const {metafile} of [kit, example]) for (const file of Object.keys(metafile.inputs)) assert.match(file, /^(xenroll\/|node_modules\/xencore\/)/, 'also loaded: ' + file);
+  async 'the empty page has only XenCore and the roll'() {
+    for (const file of Object.keys(kit.metafile.inputs)) assert.match(file, /^(src\/|tests\/page\.mjs$|node_modules\/xencore\/)/, 'also loaded: ' + file);
+  },
+
+  async 'the roll offers what api-surface.json lists'({run}) {
+    const listed = JSON.parse(await text('tests/api-surface.json')), seen = await run(() => {
+      make(); let events = '';
+      try { roll.on('nothing', () => {}); } catch (error) { events = error.message; }
+      return {roll: Object.keys(roll).sort(), events: events.replace(/^.*It has: |\.$/g, '').split(', ').sort()};
+    });
+    assert.deepEqual(seen, {roll: listed.roll, events: listed.events});
   },
 
   async 'an empty roll is drawn, named and ready for the keyboard'({page, run}) {
@@ -420,12 +448,13 @@ const checks = {
     const box = await run(() => { const r = second.element.getBoundingClientRect(); return {x: r.left + 300, y: r.top + 100}; }); await drag(box, {x: box.x + 90, y: box.y}); assert.equal(await run(() => events().length), 0, 'and does nothing any more');
   },
 
-  async 'colours come from the page, or from the roll when it has none'({page, run}) {
+  async 'colours and font come from the page, or from the roll when it has none'({page, run}) {
     const colour = () => run(() => getComputedStyle(roll.element.querySelector('.event')).stroke);
     await run(() => { make({notes: [['a', 1, 1, 9300]]}); }); assert.equal(await colour(), 'rgb(23, 107, 181)');
     await page.emulateMedia({colorScheme: 'dark'}); assert.equal(await colour(), 'rgb(125, 187, 250)');
     await run(() => document.documentElement.style.setProperty('--accent', 'rgb(1, 2, 3)')); assert.equal(await colour(), 'rgb(1, 2, 3)');
     await run(() => { roll.element.style.setProperty('--xenroll-accent', 'rgb(4, 5, 6)'); }); assert.equal(await colour(), 'rgb(4, 5, 6)');
+    await run(() => { roll.element.style.fontFamily = 'monospace'; roll.addLane(() => {}, {label: 'Lane'}); }); assert.deepEqual(await run(() => [...new Set([...roll.element.querySelectorAll('text')].map(n => getComputedStyle(n).fontFamily))]), ['monospace']);
   },
 
   async 'any size and shape: what is drawn stays under the pointer'({run, drag, spots}) {
@@ -461,10 +490,49 @@ const checks = {
     assert.ok(speed.notes > 150); assert.ok(speed.redraw < 50, 'a redraw takes ' + speed.redraw + ' ms');
   },
 
-  async 'the example page works'({page, goto, drag}) {
-    await goto('/example/'); const box = await page.locator('#roll').boundingBox(), p = {x: box.x + box.width * .4, y: box.y + box.height * .4};
-    await drag(p, {x: p.x + 100, y: p.y}); assert.equal(await page.locator('#roll [data-event-id]').count(), 1); await page.getByRole('button', {name: 'Undo'}).click(); assert.equal(await page.locator('#roll [data-event-id]').count(), 0);
-    await page.getByRole('button', {name: 'Select'}).click(); assert.equal(await page.getByRole('button', {name: 'Select'}).getAttribute('aria-pressed'), 'true');
+  async 'the page in the README works as it is, with the published library'({page, run, goto, drag}) {
+    await goto('/readme/'); await page.locator('#roll svg').waitFor();
+    const box = await page.locator('#roll').boundingBox(), p = {x: box.x + 300, y: box.y + 150}; assert.equal(box.height, 400);
+    await drag(p, {x: p.x + 100, y: p.y}); assert.equal(await page.locator('#roll [data-event-id]').count(), 1);
+    assert.equal(await run(() => getComputedStyle(document.querySelector('.event')).stroke), 'rgb(187, 94, 18)', 'with its styles, and chosen');
+  },
+
+  async 'the lane in the README works as it is'({page, run}) {
+    const code = /```js\n(const chords[\s\S]*?)```/.exec(await text('README.md'))[1], said = [];
+    page.on('console', message => said.push(message.text()));
+    await run(code => { make(); new Function('roll', code)(roll); }, code);
+    assert.deepEqual(await run(() => [...roll.element.querySelectorAll('.xenroll-lane text')].map(n => n.textContent)), ['Chords', '4:5:6', '6:7:9']);
+    const at = await run(() => { const r = roll.element.querySelector('.xenroll-lane rect[stroke]').getBoundingClientRect(); return {x: Math.round(r.left + 40), y: Math.round(r.top + 10)}; });
+    await page.mouse.click(at.x, at.y); assert.equal(said.length, 1); near(Number(said[0]), await run(p => roll.locate({clientX: p.x, clientY: 0}).time, at), 1e-3, 'time');
+  },
+
+  async 'XenRoll\'s own page: draw, retune, undo and play'({page, run, drag}) {
+    for (const [width, height] of [[360, 740], [1280, 860]]) {
+      const what = width + ' wide: ', open = async () => { await page.goto(url + '/site/'); await page.waitForFunction(() => document.querySelector('.chord-name')); };
+      await page.setViewportSize({width, height}); await open();
+      const names = () => run(() => [...document.querySelectorAll('.chord-name')].map(n => n.textContent)), notes = () => page.locator('#roll [data-event-id]').count(), chosen = group => run(group => document.querySelector('#' + group + ' [aria-pressed=true]').textContent, group);
+      const button = name => page.getByRole('button', {name, exact: true}), settled = () => run(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.deepEqual(await names(), ['4:5:6:7', '1/(7:6:5:4)', '6:7:8:10', '4:5:6:8'], what + 'the names fit the chords');
+      assert.ok(await run(() => document.documentElement.scrollWidth <= innerWidth), what + 'nothing sticks out'); assert.equal(await button('Undo').isDisabled(), true, what + 'nothing to undo yet');
+      const place = await run(() => { const r = document.getElementById('roll').getBoundingClientRect(), bar = document.querySelector('.controlbar').getBoundingClientRect(); return [r.width === innerWidth, r.bottom < bar.top]; }); assert.deepEqual(place, [true, true], what + 'the roll goes from edge to edge, above the buttons');
+      const [p, q] = await run(() => { const box = document.getElementById('roll').getBoundingClientRect(), {left, width} = document.querySelectorAll('.chord')[2].getBoundingClientRect(), y = box.top + box.height * .45; return [{x: left + width * .2, y}, {x: left + width * .8, y}]; });   // within the third chord
+
+      await button('Play').click(); await button('Pause').waitFor();
+      await page.waitForFunction(() => window.heard?.length >= 4); assert.deepEqual((await run(() => heard.slice(0, 4).map(v => Math.round(v.frequencyHz * 1e6) / 1e6))).sort((a, b) => a - b), [220, 275, 330, 385], what + 'the first chord');
+      const head = () => run(() => Number(document.querySelector('.playhead').getAttribute('x1'))); const before = await head(); await page.waitForFunction(x => Number(document.querySelector('.playhead').getAttribute('x1')) > x, before);
+      await drag(p, q); await settled();
+      assert.equal(await notes(), 12, what + 'drawn'); assert.equal(await button('Play').count(), 1, what + 'and the playing stopped'); assert.deepEqual(await names(), ['4:5:6:7', '1/(7:6:5:4)', '4:5:6:8'], what + 'that chord is no longer 6:7:8:10');
+
+      for (const [name, lines] of [['31-EDO', true], ['Free', false], ['12-EDO', true]]) { await button(name).click(); await settled(); assert.equal(await chosen('tunings'), name); assert.equal(await page.locator('.tonal-guide').count() > 0, lines, what + name); assert.equal(await notes(), 12); }
+      const voices = await run(() => heard.length); await drag(p, q); const {hz, done} = await run(n => heard.slice(n).find(v => v.groupId === 'draw'), voices), step = 12 * Math.log2(hz / 220); near(step, Math.round(step), 1e-6, what + 'a note drawn in 12-EDO is heard in it'); assert.equal(done, true);
+      for (let i = 0; i < 5; i++) await button('Undo').click(); await settled();
+      assert.deepEqual([await notes(), await chosen('tunings'), (await names()).length, await button('Undo').isDisabled()], [11, 'Just', 4, true], what + 'back to the start');
+      await button('Redo').click(); await settled(); assert.equal(await notes(), 12);
+      await button('Erase').click(); assert.equal(await chosen('tools'), 'Erase'); await page.locator('#roll').press('v'); assert.equal(await chosen('tools'), 'Select', what + 'keys and buttons agree');
+
+      const ground = () => run(() => getComputedStyle(document.getElementById('roll')).backgroundColor), light = await ground();
+      await button('Switch to dark theme').click(); const dark = await ground(); assert.notEqual(dark, light); await open(); assert.equal(await ground(), dark, what + 'the choice is kept'); await button('Switch to light theme').click();
+    }
   },
 };
 
@@ -478,6 +546,7 @@ try {
     for (const [title, check] of Object.entries(checks)) {
       if (only && !title.includes(only)) continue;
       const context = await browser.newContext({viewport: {width: 1200, height: 860}}), page = await context.newPage(), errors = [];
+      await outside(context);
       page.on('pageerror', error => { if (!/ResizeObserver loop/.test(error.message)) errors.push(error.message); });   // WebKit's note that a resize needs one more frame
       page.on('console', message => { if (message.type() === 'error' && !/favicon/.test(message.location().url)) errors.push(message.text()); });
       const run = (act, given) => page.evaluate(act, given), goto = path => page.goto(url + path);
@@ -501,4 +570,4 @@ try {
   }
 } finally { server.close(); }
 if (failed.length) { console.error('\nFAILED\n' + failed.join('\n')); process.exitCode = 1; }
-else console.log('PASS XenRoll on an empty page: ' + names.join(', '));
+else console.log('PASS XenRoll: ' + names.join(', '));

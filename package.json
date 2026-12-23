@@ -1,0 +1,32 @@
+{
+  "name": "xenroll",
+  "version": "0.1.0",
+  "private": true,
+  "description": "XenRoll: a piano roll for any tuning. The notes and curves of a XenCore project, to see and to edit, on any page.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./xenroll.css": "./src/xenroll.css"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build:site": "node scripts/build-site.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "peerDependencies": {
+    "xencore": "^0.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5",
+    "playwright": "1.63.0",
+    "xencore": "github:NickVuci/XenCore#c5f7fd925ab16e087fb9a79aaaf0a2804fd26808"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
