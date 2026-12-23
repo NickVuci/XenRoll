@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>XenRoll on a page of its own</title>
+  <link rel="stylesheet" href="../xenroll.css">
+  <style>
+    :root{color-scheme:light dark}
+    html,body{height:100%;margin:0}
+    body{display:flex;flex-direction:column;font:14px system-ui,sans-serif}
+    #tools{display:flex;flex-wrap:wrap;gap:6px;padding:8px}
+    #tools button{font:inherit;min-height:36px;padding:4px 12px}
+    #tools [aria-pressed=true]{font-weight:700}
+    #roll{flex:1;min-height:0}
+    #said{margin:0;padding:6px 10px;min-height:1.4em}
+  </style>
+</head>
+<body>
+  <div id="tools" role="toolbar" aria-label="Tools"></div>
+  <div id="roll"></div>
+  <p id="said" role="status">Drag to draw a note.</p>
+  <script type="module" src="./example.mjs"></script>
+</body>
+</html>
