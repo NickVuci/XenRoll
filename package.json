@@ -24,7 +24,7 @@
   "devDependencies": {
     "esbuild": "0.21.5",
     "playwright": "1.63.0",
-    "xencore": "github:NickVuci/XenCore#c5f7fd925ab16e087fb9a79aaaf0a2804fd26808"
+    "xencore": "github:NickVuci/XenCore#v0.1.1"
   },
   "engines": {
     "node": ">=22"

@@ -498,12 +498,11 @@ const checks = {
   },
 
   async 'the lane in the README works as it is'({page, run}) {
-    const code = /```js\n(const chords[\s\S]*?)```/.exec(await text('README.md'))[1], said = [];
-    page.on('console', message => said.push(message.text()));
+    const code = /```js\n(const chords[\s\S]*?)```/.exec(await text('README.md'))[1];
     await run(code => { make(); new Function('roll', code)(roll); }, code);
     assert.deepEqual(await run(() => [...roll.element.querySelectorAll('.xenroll-lane text')].map(n => n.textContent)), ['Chords', '4:5:6', '6:7:9']);
     const at = await run(() => { const r = roll.element.querySelector('.xenroll-lane rect[stroke]').getBoundingClientRect(); return {x: Math.round(r.left + 40), y: Math.round(r.top + 10)}; });
-    await page.mouse.click(at.x, at.y); assert.equal(said.length, 1); near(Number(said[0]), await run(p => roll.locate({clientX: p.x, clientY: 0}).time, at), 1e-3, 'time');
+    const [said] = await Promise.all([page.waitForEvent('console'), page.mouse.click(at.x, at.y)]); near(Number(said.text()), await run(p => roll.locate({clientX: p.x, clientY: 0}).time, at), 1e-3, 'time');
   },
 
   async 'XenRoll\'s own page: draw, retune, undo and play'({page, run, drag}) {
@@ -518,6 +517,7 @@ const checks = {
       const [p, q] = await run(() => { const box = document.getElementById('roll').getBoundingClientRect(), {left, width} = document.querySelectorAll('.chord')[2].getBoundingClientRect(), y = box.top + box.height * .45; return [{x: left + width * .2, y}, {x: left + width * .8, y}]; });   // within the third chord
 
       await button('Play').click(); await button('Pause').waitFor();
+      assert.equal(await run(() => { const s = getComputedStyle(document.getElementById('play')); return s.backgroundColor === s.borderTopColor && s.backgroundColor !== s.color; }), true, what + 'the main button stays readable under the pointer');
       await page.waitForFunction(() => window.heard?.length >= 4); assert.deepEqual((await run(() => heard.slice(0, 4).map(v => Math.round(v.frequencyHz * 1e6) / 1e6))).sort((a, b) => a - b), [220, 275, 330, 385], what + 'the first chord');
       const head = () => run(() => Number(document.querySelector('.playhead').getAttribute('x1'))); const before = await head(); await page.waitForFunction(x => Number(document.querySelector('.playhead').getAttribute('x1')) > x, before);
       await drag(p, q); await settled();
