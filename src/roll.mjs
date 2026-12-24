@@ -4,6 +4,7 @@ import {FOOT, HEIGHT, RULER, WIDTH, createCamera} from './camera.mjs';
 import {createEditing} from './editing.mjs';
 import {createGestures} from './gestures.mjs';
 import {createGrid} from './grid.mjs';
+import {createHand} from './hand.mjs';
 import {createLanes} from './lanes.mjs';
 import {createNavigators} from './navigator.mjs';
 import {createNotes} from './notes.mjs';
@@ -30,6 +31,7 @@ export function createXenRoll(element, {session, settings = {}, extras = {}, lab
     notes: node('g', {class: 'xenroll-notes', 'clip-path': clip}),
     over: node('g'),
     playhead: node('g', {class: 'xenroll-playhead', 'pointer-events': 'none'}),
+    grips: node('g'),
     top: node('g'),
   };
   const svg = node('svg', {viewBox: `0 0 ${WIDTH} ${HEIGHT}`, preserveAspectRatio: 'none', role: 'none'});
@@ -67,10 +69,10 @@ export function createXenRoll(element, {session, settings = {}, extras = {}, lab
     element, session, camera, layers, clip, labels, audition, emit, notice, length, signal,
     settings: () => ({timeGuides: true, timeSnap: true, newNotes: 'seconds', track: null, ...(typeof settings === 'function' ? settings() : settings)}),
     // The tool in hand, the notes chosen, the ones under the last click (nearest first), the note just drawn,
-    // what the pointer is doing, and where the playhead is.
-    tool: 'note', selection: new Set(), overlap: [], justDrawn: null, gesture: null, playhead: 0,
+    // what the pointer is doing, and where the playhead is. `several`: with the hand tool, taps add to the chosen notes.
+    several: false, tool: 'note', selection: new Set(), overlap: [], justDrawn: null, gesture: null, playhead: 0,
     /** Choose exactly these notes. The set is replaced, never changed. */
-    select(ids) { core.justDrawn = null; core.selection = new Set(ids); },
+    select(ids) { core.justDrawn = null; core.selection = new Set(ids); if (!core.selection.size) core.several = false; },
     count: n => n === 1 ? 'event' : n + ' events',
     freshId() {
       const {events} = session.snapshot().realized;
@@ -98,6 +100,7 @@ export function createXenRoll(element, {session, settings = {}, extras = {}, lab
   core.grid = createGrid(core);
   core.notes = createNotes(core);
   core.tip = createTip(core);
+  core.hand = createHand(core);
   const overlays = createOverlays(core), lanes = createLanes(core), bars = createNavigators(core, navigators);
   const gestures = createGestures(core), editing = createEditing(core);
 
@@ -255,6 +258,10 @@ export function createXenRoll(element, {session, settings = {}, extras = {}, lab
     /** Is there more than one note under the last click? Then `cycle` goes through them. */
     get overlapping() { return core.tool === 'select' && core.selection.size === 1 && core.overlap.length > 1; },
     cycle: editing.cycle,
+    /** With the hand tool, does a tap on another note add it to the chosen ones? Letting go of them turns it off. */
+    get several() { return core.several; },
+    set several(on) { cancel(); core.several = !!on; drawNotes(); },
+    nudge: core.hand.nudge, stretch: core.hand.stretch,
     copy: editing.copy, paste: editing.paste, duplicate: editing.duplicate, delete: editing.delete, undo: editing.undo, redo: editing.redo,
     /** Is there anything to paste? */
     get canPaste() { return editing.canPaste(); },

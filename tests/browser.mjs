@@ -135,6 +135,86 @@ const checks = {
     a = await run(() => note('a')); assert.equal(a.start, 1.23456789); assert.notEqual(a.pitchCurve[0].pitch, 8843.21);
   },
 
+  async 'the hand adds, chooses, moves, draws and resizes with a finger, a step or a line at a time'({run}) {
+    // 31 steps to the octave over 7 octaves, half beats at 100 bpm: 2 and 11 pixels apart, far too close to hit.
+    await run(() => {
+      const context = project.proposeTonalContext(null, {kind: 'create', spec: {kind: 'equal', referenceId: 'edo', period: '2/1', divisions: '31', newRoot: true, rootId: 'root', rootHz: 220, mode: '', transpose: '1/1'}}).context;
+      const at = n => hzToPitch(220) + n * 1200 / 31;
+      make({notes: [['a', 2.4, 1.2, at(0)], ['b', 6, 1.2, at(5)]], music: {tempo: 100, context}});
+      session.configure({snapSource: 'tonal', pitchTargets: context.collection.references[0].members.map(m => ({referenceId: 'edo', memberId: m.id}))});
+      roll.setView({start: 0, span: 20, low: 6000, range: 8400}, {explicit: true}); roll.setTool('hand');
+      window.drag = async (from, dx, dy) => {   // and what it says on the way
+        let said = ''; finger(1, 'down', from.x, from.y); await frame();
+        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); await frame(); }
+        const box = document.querySelector('.xenroll-tip'); if (!box.hidden) said = box.innerText.trim();
+        finger(1, 'up', from.x + dx, from.y + dy); await frame(); return said;
+      };
+      window.tap = async p => { finger(1, 'down', p.x, p.y); await frame(); finger(1, 'up', p.x, p.y); await frame(); };
+      window.at = at;
+    });
+    const pitch = n => run(n => at(n), n), first = id => run(id => note(id).pitchCurve[0].pitch, id);
+    const seen = await run(async () => {
+      const out = {}, a = () => spot(note('a').start + .5, note('a').pitchCurve[0].pitch);
+      out.up = await drag(a(), 9, -15); out.afterUp = note('a'); out.steps = steps();
+      out.down = await drag(a(), 0, 15); out.afterDown = note('a').pitchCurve[0].pitch;
+      out.back = await drag(a(), 0, -4); out.still = steps();   // too short to be a drag: a tap
+      out.chosen = [...roll.selection]; out.grips = roll.element.querySelectorAll('[data-grip]').length;
+      await tap(spot(12, at(-20))); out.letGo = roll.selection.size; out.count = events().length;
+      await tap(spot(12, at(-20))); out.added = note([...roll.selection][0]); out.addedChosen = [...roll.selection];
+      await tap(spot(15, at(-30))); out.next = events().length;
+      return out;
+    });
+    assert.equal(seen.up, 'Up 1 step'); near(seen.afterUp.pitchCurve[0].pitch, await pitch(1), 1e-6, 'one step'); assert.equal(seen.afterUp.start, 2.4, 'the drag kept to one direction');
+    assert.equal(seen.steps, 1); assert.equal(seen.down, 'Down 1 step'); near(seen.afterDown, await pitch(0), 1e-6, 'and back');
+    assert.equal(seen.still, 2); assert.deepEqual(seen.chosen, ['a']); assert.equal(seen.grips, 2);
+    assert.equal(seen.letGo, 0); assert.equal(seen.count, 2, 'the tap that lets go adds nothing');
+    near(seen.added.duration, .6, 1e-9, 'a beat'); near(seen.added.pitchCurve[0].pitch, await pitch(-20), 1e-6, 'on a step'); assert.deepEqual(seen.addedChosen, [seen.added.id]);
+    assert.equal(seen.next, 4, 'right after adding one, the next tap adds another');
+    assert.ok(await first('b'));
+  },
+
+  async 'the hand follows the rhythm, takes several notes, and has buttons for the same edits'({run}) {
+    await run(() => {
+      make({notes: [['a', 2.4, 1.2, 9000], ['b', 6, 1.2, 9400]], music: {tempo: 100, grids: [{id: 'main', grid: project.presetGrid('4/4', '2')}]}});
+      session.configure({rhythmTargets: 'all'});
+      roll.setView({start: 0, span: 20, low: 6000, range: 8400}, {explicit: true}); roll.setTool('hand');
+      window.drag = async (from, dx, dy) => {
+        finger(1, 'down', from.x, from.y); await frame();
+        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); await frame(); }
+        const said = document.querySelector('.xenroll-tip').innerText.trim(); finger(1, 'up', from.x + dx, from.y + dy); await frame(); return said;
+      };
+      window.tap = async p => { finger(1, 'down', p.x, p.y); await frame(); finger(1, 'up', p.x, p.y); await frame(); };
+      window.on = id => spot(note(id).start + .5, note(id).pitchCurve[0].pitch);
+      window.grip = side => { const r = roll.element.querySelector('[data-grip=' + side + '] .grip-knob').getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; };
+    });
+    const seen = await run(async () => {
+      const out = {};
+      if (session.snapshot().settings.rhythmTargets.length === 0) throw Error('nothing to snap to');
+      out.later = await drag(on('a'), 54, 12); out.a = note('a');
+      await tap(on('a')); out.longer = await drag(grip('right'), 54, 5); out.long = note('a');
+      out.earlier = await drag(grip('left'), -27, 0); out.left = note('a'); out.steps = steps();
+      const before = events().length; out.drawn = await drag(spot(12.05, 7000), 34, 0); out.new = events().find(e => e.start > 11); out.grown = events().length - before;
+      await tap(spot(10, 11500)); await tap(on('a')); await tap(on('b')); out.one = [...roll.selection];
+      roll.several = true; await tap(on('a')); out.two = [...roll.selection].sort();
+      const was = [note('a'), note('b')].map(n => [n.start, n.pitchCurve[0].pitch]);
+      roll.nudge({lines: 2, octaves: 1}); out.moved = [note('a'), note('b')].map((n, i) => [n.start - was[i][0], n.pitchCurve[0].pitch - was[i][1]]);
+      const ends = [note('a'), note('b')].map(n => n.duration); roll.stretch(1); roll.stretch(1); roll.stretch(-1); out.stretched = [note('a'), note('b')].map((n, i) => n.duration - ends[i]);
+      roll.select([]); out.off = roll.several; out.none = roll.nudge({steps: 1});
+      // A second finger pinches instead, and changes no note.
+      const count = steps(), span = roll.view.span; finger(1, 'down', 300, 200); await frame(); finger(2, 'down', 400, 200); finger(1, 'move', 250, 200); finger(2, 'move', 450, 200); finger(1, 'up', 250, 200); finger(2, 'up', 450, 200); await frame();
+      out.pinched = roll.view.span < span && steps() === count; out.log = log.filter(l => l[2] === true && l[0] === 'notice');
+      return out;
+    });
+    assert.equal(seen.later, '1 beat later'); near(seen.a.start, 3, 1e-9, 'a beat later'); assert.equal(seen.a.pitchCurve[0].pitch, 9000);
+    assert.equal(seen.longer, '1 beat longer'); near(seen.long.duration, 1.8, 1e-9, 'longer'); near(seen.long.start, 3, 1e-9, 'the start stays');
+    assert.equal(seen.earlier, '½ beat longer'); near(seen.left.start, 2.7, 1e-9, 'from the left'); near(seen.left.start + seen.left.duration, 4.8, 1e-9, 'the end stays'); assert.equal(seen.steps, 3);
+    assert.equal(seen.grown, 1); near(seen.new.start, 12, 1e-9, 'drawn from a line'); assert.match(seen.drawn, /beats?$/);
+    assert.deepEqual(seen.one, ['b']); assert.deepEqual(seen.two, ['a', 'b']);
+    for (const [time, cents] of seen.moved) { near(time, .6, 1e-9, 'two lines'); near(cents, 1200, 1e-6, 'an octave'); }
+    for (const more of seen.stretched) near(more, .3, 1e-9, 'one line longer');
+    assert.equal(seen.off, false); assert.equal(seen.none, false); assert.ok(seen.pinched); assert.deepEqual(seen.log, []);
+  },
+
   async 'both ends resize, and the other end stays'({run, drag, middle}) {
     await run(() => { make({notes: [['a', 2, 2, 9300]]}); roll.setTool('select'); roll.select(['a']); });
     const right = await middle('[data-resize-id=a]');

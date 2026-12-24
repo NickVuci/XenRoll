@@ -1,6 +1,6 @@
 // The tool in hand, the chosen notes, and what can be done with them: copy, paste, duplicate, delete, undo.
 // Keys are here too.
-const TOOLS = ['note', 'curve', 'select', 'erase', 'pan'];
+const TOOLS = ['note', 'curve', 'select', 'erase', 'pan', 'hand'];
 const LETTERS = {n: 'note', c: 'curve', v: 'select', e: 'erase', h: 'pan'};
 const ARROWS = {ArrowLeft: {time: -.2}, ArrowRight: {time: .2}, ArrowUp: {pitch: .2}, ArrowDown: {pitch: -.2}};
 
@@ -18,16 +18,18 @@ export function createEditing(core) {
     core.cancel();
     // On a touch screen a tap adds to the selection, so the note just drawn must not already be in it.
     if (tool === 'select' && core.justDrawn && coarse.matches) core.select([]);
-    core.tool = tool; core.overlap = [];
-    for (const name of ['select', 'pan', 'erase']) element.classList.toggle(name, name === tool);
+    core.tool = tool; core.overlap = []; core.several = false;
+    for (const name of ['select', 'pan', 'erase', 'hand']) element.classList.toggle(name, name === tool);
     emit('tool', {tool});
     core.drawNotes();
     core.tip.refresh();
   }
 
+  // Notes can be chosen with either of these. The hand stays in hand.
+  const chooser = () => { if (core.tool !== 'hand') setTool('select'); };
   /** Choose these notes, and no others. */
   function select(ids) { core.cancel(); core.select(ids); core.overlap = []; core.drawNotes(); }
-  function selectAll() { setTool('select'); select(events().map(e => e.id)); }
+  function selectAll() { chooser(); select(events().map(e => e.id)); }
   /** Where notes overlap, choose the next one under the last click. */
   function cycle() {
     core.cancel();
@@ -58,7 +60,7 @@ export function createEditing(core) {
     const newIds = clip.ids.map(() => core.freshId()), added = core.count(newIds.length);
     try {
       if (!core.commit(session.prepare({...command, ...clip, newIds}), does + ' ' + added)) return;
-      setTool('select'); select(newIds);
+      chooser(); select(newIds);
       let first = Infinity, last = 0;
       for (const e of events()) if (core.selection.has(e.id)) { first = Math.min(first, e.start); last = Math.max(last, e.start + e.duration); }
       const {view} = core.camera;
