@@ -19,7 +19,7 @@ export function pitchSpan(event) {
 }
 
 export function createNotes(core) {
-  const {session, camera, layers: {notes: layer}} = core, {plot, x, y} = camera;
+  const {session, camera, layers: {notes: layer, grips}} = core, {plot, x, y} = camera;
   const drawn = new Map(), handles = node('g'), drafts = node('g');
   layer.append(handles, drafts);
   let named = null, kinds = new Map(), names = new Map();
@@ -159,7 +159,8 @@ export function createNotes(core) {
 
   // One selected note can be resized from both ends. Very short ones keep their handles apart.
   function drawHandles(project, gesture, size) {
-    handles.replaceChildren();
+    handles.replaceChildren(); grips.replaceChildren();
+    if (core.tool === 'hand') drawGrips(project, gesture, size);
     if (core.tool !== 'select' || core.selection.size !== 1 || !size.width || !size.height) return;
     const stored = findEvent(project, core.selection.values().next().value), e = stored && shape(stored, gesture);
     if (!e || !visible(e)) return;
@@ -167,6 +168,21 @@ export function createNotes(core) {
     const grip = Math.min(w, Math.max(2, (right - left) * .45));
     for (const [px, pitch, side] of [[left, e.pitchCurve[0].pitch, 'data-left-resize-id'], [right, e.pitchCurve.at(-1).pitch, 'data-resize-id']]) {
       handles.append(node('rect', {x: px - grip / 2, y: y(pitch) - h / 2, width: grip, height: h, rx: 2, class: 'handle', [side]: e.id}));
+    }
+  }
+
+  // The hand tool has a round grip off each end instead, so a finger on it doesn't hide the note.
+  function drawGrips(project, gesture, size) {
+    if (core.selection.size !== 1 || !size.width || !size.height || gesture && gesture.tool !== 'resize' && gesture.tool !== 'hand') return;
+    const stored = findEvent(project, core.selection.values().next().value), e = stored && shape(stored, gesture);
+    if (!e || !visible(e)) return;
+    const sx = WIDTH / size.width, sy = HEIGHT / size.height, edge = 19 * sx;
+    for (const [side, px, pitch] of [['left', x(e.start) - 20 * sx, e.pitchCurve[0].pitch], ['right', x(e.start + e.duration) + 20 * sx, e.pitchCurve.at(-1).pitch]]) {
+      const cy = y(pitch);
+      if (cy < plot.top || cy > plot.bottom || px < plot.left - 40 * sx || px > plot.right + 40 * sx) continue;
+      const grip = node('g', {class: 'grip', 'data-grip': side, transform: `translate(${Math.max(edge, Math.min(WIDTH - edge, px))} ${cy}) scale(${sx} ${sy})`});
+      grip.append(node('circle', {class: 'grip-reach', r: 24}), node('circle', {class: 'grip-knob', r: 17}), node('path', {d: 'M-4 -5l-5 5 5 5M4 -5l5 5-5 5'}));
+      grips.append(grip);
     }
   }
 

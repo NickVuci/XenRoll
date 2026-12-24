@@ -82,13 +82,19 @@ All but `session` can be left out.
 ## What the page can ask
 
 - **Look:** `view`, `setView`, `pan`, `zoom`, `fit`, `fitSelection`, `resetView`, `setPlayhead(seconds, {follow})`
-- **Edit:** `tool`, `setTool`, `selection`, `select`, `selectAll`, `cycle`, `copy`, `paste`, `duplicate`, `delete`, `undo`,
-  `redo`, `cancel`
+- **Edit:** `tool`, `setTool`, `selection`, `select`, `selectAll`, `cycle`, `several`, `nudge`, `stretch`, `copy`, `paste`,
+  `duplicate`, `delete`, `undo`, `redo`, `cancel`
 - **Know:** `element`, `busy`, `overlapping`, `canPaste`, `geometry()`, `locate(event)`
 - **Draw:** `render`, `addOverlay`, `addLane`, `drawNavigators`, `destroy`
 
-Tools are `note`, `curve`, `select`, `erase` and `pan`. Their keys are N, C, V, E and H; F fits, the arrows pan, and
+Tools are `note`, `curve`, `select`, `erase`, `pan` and `hand`. The first five have the keys N, C, V, E and H; F fits, the arrows pan, and
 copy, paste, duplicate, undo and delete are where you expect them.
+
+`hand` is one tool for a finger. Tap beside the notes to add one, a beat long; tap a note to choose it, and beside it to
+let go. Drag a note to move it, beside the notes to draw, or a round grip to change a length. The first six tuning
+steps or rhythm lines take 14 and 26 pixels each, however close together they are drawn, and words above the finger
+count them. For buttons of your own, `roll.nudge({steps, octaves, lines})` moves the chosen notes and
+`roll.stretch(lines)` makes them longer or shorter. While `roll.several` is on, taps add to the chosen notes.
 
 ## Drawing on it
 
@@ -126,7 +132,7 @@ such as exact view ranges and note fields. Everything else in `src/` can change 
 | `roll` | Puts the parts together: events, drawing order, the view |
 | `camera`, `viewport`, `navigator` | What is on screen, exact ranges, the overview bars |
 | `grid`, `guide-style`, `notes` | What is drawn |
-| `gestures`, `snapping`, `commands`, `selection`, `precision` | What the pointer does, and the edit it becomes |
+| `gestures`, `hand`, `snapping`, `commands`, `selection`, `precision` | What the pointer does, and the edit it becomes |
 | `editing` | Tools, selection, clipboard, keys |
 | `overlays`, `lanes`, `tip` | Drawings a page adds; the label beside the pointer |
 

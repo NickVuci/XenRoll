@@ -14,7 +14,7 @@ const SHORTEST = .025;   // seconds
 const draws = tool => tool === 'note' || tool === 'curve';
 
 export function createGestures(core) {
-  const {element, session, camera, snap, tip, layers: {cell}, emit, notice} = core, {plot, point, inside, timeAt, pitchAt} = camera;
+  const {element, session, camera, snap, tip, hand, layers: {cell}, emit, notice} = core, {plot, point, inside, timeAt, pitchAt} = camera;
   const fingers = new Map();   // the pointers that pan or pinch, and where they are
   let held = null;             // where they, and the view, were when the first or second one came down
   const listen = (target, type, handler, options) => target.addEventListener(type, handler, {signal: core.signal, ...options});
@@ -121,14 +121,22 @@ export function createGestures(core) {
       return;
     }
     if (tool === 'pan' && e.button !== 2) { beginPan(e); return; }
-    if (p.x < plot.left || p.x > plot.right || p.y > plot.bottom) return;
-    e.preventDefault(); focus();
-    if (p.y < plot.top) return;
+    // A grip of the hand tool can lie outside the plot, when the note begins or ends at its edge.
+    const grip = tool === 'hand' && e.button !== 2 ? e.target.closest('[data-grip]')?.dataset.grip : null;
+    if (grip) { e.preventDefault(); focus(); }
+    else {
+      if (p.x < plot.left || p.x > plot.right || p.y > plot.bottom) return;
+      e.preventDefault(); focus();
+      if (p.y < plot.top) return;
+    }
     const t = timeAt(p.x), pitch = pitchAt(p.y), touch = e.pointerType === 'touch';
     const before = {selectionBefore: [...core.selection], overlapBefore: core.overlap.slice()};
     if (tool === 'erase' || e.button === 2) {
       core.gesture = {pointer: e.pointerId, tool: 'erase', erased: new Set(), radius: touch ? 10 : 6};
       erase(core.gesture, e);
+    } else if (tool === 'hand') {
+      core.gesture = {pointer: e.pointerId, tool: 'hand', contact: e, startTime: t, startPitch: pitch, clientX: e.clientX, clientY: e.clientY, ...before, touch, guideBeats: new Map(),
+        grip, hit: grip ? null : core.notes.at(p, touch ? 23 : 10)[0] ?? null};
     } else if (tool === 'select') {
       const additive = e.shiftKey || touch, left = e.target.closest('[data-left-resize-id]')?.dataset.leftResizeId;
       const resize = e.shiftKey ? null : left ?? e.target.closest('[data-resize-id]')?.dataset.resizeId;
@@ -146,29 +154,45 @@ export function createGestures(core) {
         const g = core.gesture = {...common, tool: resize ? 'resize' : 'move', side: left ? 'left' : 'right', id: hit, original, originals, bounds: groupBounds(originals)};
         if (!resize && originals.length === 1) sound(g, original.pitchCurve[0].pitch, e.pointerType);
       }
-    } else {
-      let drawn, onset;
-      try { drawn = snap.pitch(pitch).pitch; } catch (error) { notice(error.message, {error: true}); core.drawNotes(); return; }
-      const drawnBefore = core.justDrawn;
-      emit('editstart');
-      core.select([]); core.overlap = [];
-      try { onset = snap.on() ? snap.cellStart(t) : t; } catch (error) { notice(error.message, {error: true}); return; }
-      const g = core.gesture = {pointer: e.pointerId, tool, id: core.freshId(), startTime: onset, rawStartTime: t, lastTime: t, startPitch: drawn, ...before, drawnBefore,
-        points: [{offsetSeconds: 0, pitch: drawn}], guideBeats: new Map()};
-      try {
-        if (snap.on()) snap.time(t);
-        g.draft = draft(g);
-        sound(g, drawn, e.pointerType);
-        prepare(g);
-      } catch (error) { abort(); notice(error.message, {error: true}); return; }
-    }
+    } else if (!beginDrawing(e, tool, t, pitch, before)) return;
     if (!touch) element.setPointerCapture(e.pointerId);
     core.drawNotes();
   }
+  /** Start a note or a curve. False when there is nothing to snap to. */
+  function beginDrawing(e, tool, t, pitch, before) {
+    let drawn, onset;
+    try { drawn = snap.pitch(pitch).pitch; } catch (error) { notice(error.message, {error: true}); core.drawNotes(); return false; }
+    const drawnBefore = core.justDrawn;
+    emit('editstart');
+    core.select([]); core.overlap = [];
+    try { onset = snap.on() ? snap.cellStart(t) : t; } catch (error) { notice(error.message, {error: true}); return false; }
+    const g = core.gesture = {pointer: e.pointerId, tool, id: core.freshId(), startTime: onset, rawStartTime: t, lastTime: t, startPitch: drawn, ...before, drawnBefore,
+      points: [{offsetSeconds: 0, pitch: drawn}], guideBeats: new Map()};
+    try {
+      if (snap.on()) snap.time(t);
+      g.draft = draft(g);
+      sound(g, drawn, e.pointerType);
+      prepare(g);
+    } catch (error) { abort(); notice(error.message, {error: true}); return false; }
+    return true;
+  }
 
   function update(e) {
-    const g = core.gesture;
+    let g = core.gesture;
     if (!g || e.pointerId !== g.pointer) return;
+    if (g.tool === 'hand') {
+      if (!hand.far(e, g)) return;
+      if (g.grip || g.hit) {
+        hand.decide(g, e);
+        if (g.tool === 'move' && g.originals.length === 1) sound(g, g.original.pitchCurve[0].pitch, e.pointerType);
+      } else {
+        const {touchPoint} = g;
+        core.gesture = null;
+        if (!beginDrawing(g.contact, 'note', g.startTime, g.startPitch, {selectionBefore: g.selectionBefore, overlapBefore: g.overlapBefore})) return;
+        core.gesture.touchPoint = touchPoint;
+        g = core.gesture;
+      }
+    }
     const p = point(e), t = timeAt(p.x), pitch = pitchAt(p.y);
     if (g.tool === 'erase') { erase(g, e); return; }
     if (g.tool === 'seek') { g.target = t; g.lastPointer = {x: e.clientX, y: e.clientY}; core.movePlayhead(t); emit('seek', {phase: 'move', time: t}); return; }
@@ -180,7 +204,7 @@ export function createGestures(core) {
         g.guideBeats.clear();
         if (onset !== undefined) g.guideBeats.set(g.startTime, onset);
       }
-      if (g.tool === 'note') { g.lastTime = t; g.draft = draft(g); }
+      if (g.tool === 'note') { g.lastTime = t; g.draft = draft(g); if (core.tool === 'hand') g.words = hand.length(g.draft.duration, g.draft.start); }
       else if (g.tool === 'curve') {
         const snapped = snap.pitch(pitch).pitch, offset = t - g.rawStartTime;
         if (offset > g.points.at(-1).offsetSeconds && g.points.length < MAX_POINTS) { g.points.push({offsetSeconds: offset, pitch: snapped}); retune(g, snapped); }
@@ -191,7 +215,8 @@ export function createGestures(core) {
           g.marquee = selectionRect(g.startTime, g.startPitch, t, pitch);
           core.select(marqueeIds(session.snapshot().realized.events, g.marquee, g.additive ? g.selectionBefore : []));
         }
-      } else if (g.tool === 'move') move(g, e, t, pitch);
+      } else if (g.hand) hand[g.tool](g, e);
+      else if (g.tool === 'move') move(g, e, t, pitch);
       else if (g.tool === 'resize' && !resize(g, e, t)) return;
       prepare(g);
       if (g.tool === 'move' && g.previewEvents) retune(g, g.previewEvents.get(g.id).pitchCurve[0].pitch);
@@ -232,6 +257,14 @@ export function createGestures(core) {
 
   // Turn the gesture into one edit, or a choice of notes.
   function finish(g) {
+    if (g.tool === 'hand') {
+      const added = hand.tap(g);
+      if (!added) return;
+      emit('editstart');
+      Object.assign(g, {id: added.id, draft: added});
+      prepare(g);
+      hand.hear(added.pitchCurve[0].pitch);
+    }
     if (g.tool === 'erase') core.deleteNotes([...g.erased]);
     else if (g.draft) {
       if (!g.prepared) throw Error('Missing validated draw preview.');
@@ -336,7 +369,7 @@ export function createGestures(core) {
       if (core.tool !== 'pan' || !inside(p)) {
         e.preventDefault(); focus(); element.setPointerCapture(e.pointerId);
         const g = core.gesture = {pointer: e.pointerId, tool: 'touch', touchPoint: p, contact: e};
-        if (inside(p) && draws(core.tool)) emit('press', {tool: core.tool, pointerType: e.pointerType});
+        if (inside(p) && (draws(core.tool) || core.tool === 'hand')) emit('press', {tool: core.tool, pointerType: e.pointerType});
         g.waiting = requestAnimationFrame(() => startTouch(g));
         return;
       }

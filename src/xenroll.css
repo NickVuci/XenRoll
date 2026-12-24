@@ -67,6 +67,11 @@
 .xenroll .other-track .note-name{opacity:.55}
 .xenroll .event.erasing~.note-name{opacity:.25}
 .xenroll .handle{fill:var(--xenroll-selected);stroke:var(--xenroll-panel);stroke-width:2;vector-effect:non-scaling-stroke;cursor:ew-resize;pointer-events:all;touch-action:none}
+.xenroll.hand{cursor:default}
+.xenroll .grip{cursor:ew-resize;touch-action:none}
+.xenroll .grip-reach{fill:transparent;pointer-events:all}
+.xenroll .grip-knob{fill:var(--xenroll-accent);stroke:var(--xenroll-panel);stroke-width:2;pointer-events:none}
+.xenroll .grip path{fill:none;stroke:var(--xenroll-panel);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .xenroll .marquee{fill:var(--xenroll-selected);fill-opacity:.08;stroke:var(--xenroll-selected);stroke-width:1;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none}
 .xenroll .playhead{stroke:var(--xenroll-cursor);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .xenroll .playhead-mark{fill:var(--xenroll-cursor)}
@@ -76,6 +81,8 @@
 .xenroll-tip[hidden],.xenroll-tip [hidden]{display:none!important}
 .xenroll-tip .tip-effective{font-size:11px;color:var(--xenroll-accent);border-top:1px solid var(--xenroll-border);margin-top:2px;padding-top:2px}
 .xenroll-tip .tip-tuning{max-width:min(260px,80vw);white-space:normal;overflow-wrap:anywhere}
+
+.xenroll-tip.says{min-width:0;padding:9px 14px;border:0;background:var(--xenroll-text);color:var(--xenroll-panel);font-size:16px;font-weight:600}
 
 /* The overview bars */
 .xenroll-navigator{position:relative;background:var(--xenroll-grid);border:1px solid var(--xenroll-border);border-radius:4px;touch-action:none;user-select:none;min-width:0;cursor:crosshair}

@@ -35,10 +35,24 @@ export function createTip(core) {
     try { return core.snap.pitch(raw).pitch; } catch { return raw; }
   }
 
+  // With the hand tool it says how far a drag has gone, above the finger.
+  function words() {
+    const text = core.gesture?.words;
+    box.hidden = !text;
+    if (!text) return;
+    box.classList.add('says');
+    for (const line of [pitch, effective, tuning]) line.hidden = true;
+    time.hidden = false; time.textContent = text;
+    box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, pointer.clientX - box.offsetWidth / 2)) + 'px';
+    box.style.top = Math.max(8, pointer.clientY - box.offsetHeight - (pointer.pointerType === 'touch' ? 54 : 18)) + 'px';
+  }
+
   function hide() { pointer = null; box.hidden = true; }
 
   function refresh() {
     if (!pointer) return;
+    if (core.tool === 'hand') { words(); return; }
+    box.classList.remove('says'); for (const line of [time, pitch]) line.hidden = false;
     const p = camera.point(pointer);
     if (!camera.inside(p) || !element.contains(document.elementFromPoint(pointer.clientX, pointer.clientY))) { hide(); return; }
     const raw = camera.pitchAt(p.y), used = effectivePitch(raw), g = core.gesture;
