@@ -215,6 +215,21 @@ const checks = {
     assert.equal(seen.off, false); assert.equal(seen.none, false); assert.ok(seen.pinched); assert.deepEqual(seen.log, []);
   },
 
+  async 'at the edge of the drawing, a grip of the hand tool lies beside the note, not on it, and still works'({run}) {
+    await run(() => {
+      make({notes: [['a', 9.4, .5, 9300], ['b', 9.4, .5, 9010], ['c', 4, .5, 9300]]}); roll.setView({start: 0, span: 10, low: 9000, range: 600}, {explicit: true}); roll.setTool('hand');
+      window.knobs = id => { roll.select([id]); const n = roll.element.querySelector('[data-event-id="' + id + '"]').getBoundingClientRect(); return [...roll.element.querySelectorAll('.grip-knob')].map(k => { const r = k.getBoundingClientRect(), y = r.y + r.height / 2; return {side: k.parentNode.dataset.grip, x: r.x + r.width / 2, y, off: y - (n.y + n.height / 2), over: r.right > n.left + 1 && r.left < n.right - 1 && r.bottom > n.top && r.top < n.bottom}; }); };
+    });
+    const seen = await run(async () => {
+      const out = {a: knobs('a'), b: knobs('b'), c: knobs('c')}, right = knobs('a')[1];
+      finger(1, 'down', right.x, right.y); await frame(); for (let i = 1; i <= 8; i++) { finger(1, 'move', right.x - i * 2, right.y); await frame(); } finger(1, 'up', right.x - 16, right.y); await frame();
+      out.shorter = note('a').duration; return out;
+    });
+    for (const id of ['a', 'b', 'c']) { assert.equal(seen[id].length, 2); for (const k of seen[id]) assert.equal(k.over, false, id + ' ' + JSON.stringify(k)); }
+    assert.ok(Math.abs(seen.c[0].off) < 1 && Math.abs(seen.c[1].off) < 1, 'beside its ends when there is room');
+    assert.ok(seen.a[1].off > 20, 'below'); assert.ok(seen.b[1].off < -20, 'above at the bottom'); assert.ok(seen.shorter < .5);
+  },
+
   async 'both ends resize, and the other end stays'({run, drag, middle}) {
     await run(() => { make({notes: [['a', 2, 2, 9300]]}); roll.setTool('select'); roll.select(['a']); });
     const right = await middle('[data-resize-id=a]');
