@@ -75,6 +75,7 @@ All but `session` can be left out.
 | `seek` | The ruler is being scrubbed: `phase` is `start`, `move`, then `end` or `cancel`. `jump` when a paste moves the playhead |
 | `tool`, `clipboard` | A tool was picked; there is something, or no longer anything, to paste |
 | `pointer` | The pointer is over `{time, pitch}`, drawing or changing `note` |
+| `carry` | A finger that rested carries a note with the hand tool: `phase` is `start`, `move`, then `end` or `cancel`. `note` is the note where it is now, `isNew` says that it is a new one, `between` how far the finger is from that step towards the next, from -½ to ½, and `clientX` and `clientY` where it is on the page |
 | `press` | A finger came down to draw. Some browsers allow sound to start only then |
 | `timeline` | The overview bar changed: `{end, whole}` |
 | `notice` | Something to tell the person: `{message, error, edit}` |
@@ -93,7 +94,8 @@ copy, paste, duplicate, undo and delete are where you expect them.
 `hand` is one tool for a finger. Tap beside the notes to add one, a beat long; tap a note to choose it, and beside it to
 let go. Drag a note to move it, beside the notes to draw, or a round grip to change a length. The first six tuning
 steps or rhythm lines take 14 and 26 pixels each, however close together they are drawn, and words above the finger
-count them. For buttons of your own, `roll.nudge({steps, octaves, lines})` moves the chosen notes and
+count them. Rest the finger first, and the note goes along right under it, or a new one does, at the step and the line
+nearest to it. A finger hides those, so the page can use `carry` to show them larger beside it. For buttons of your own, `roll.nudge({steps, octaves, lines})` moves the chosen notes and
 `roll.stretch(lines)` makes them longer or shorter. While `roll.several` is on, taps add to the chosen notes.
 
 ## Drawing on it

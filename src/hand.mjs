@@ -4,6 +4,9 @@
 // Tuning steps and beats can be closer together on screen than a finger can tell apart. So the first few of them
 // take a longer drag each, whatever the zoom, and words above the finger say how far it has gone. `nudge` and
 // `stretch` are the same edits for a page's own buttons.
+//
+// A finger that rests before it moves carries the note instead: the note, or a new one, stays under the finger at the
+// step and the line nearest to it. The page is told where it is, and can show that part larger beside the finger.
 import {addBeats, inverseProjectedBeat, projectBeat} from 'xencore/rhythm';
 import {createNote, findEvent, stretchedEvent} from 'xencore/music';
 import {MAX_PITCH, MIN_PITCH} from 'xencore/project';
@@ -13,6 +16,7 @@ import {resizeFromLeft} from './precision.mjs';
 import {groupBounds} from './selection.mjs';
 
 const START = 7;                    // CSS pixels before a tap becomes a drag
+const RESTED = 140, LIFTING = 110;  // milliseconds: a finger was at rest for this long, and rolls for this long as it lifts
 const SLOW = 6;                     // how many steps or lines are slow
 const STEP = 14, LINE = 26;         // CSS pixels for each of them
 const OTHER = 34;                   // a drag keeps to one direction until it goes this far in the other
@@ -138,6 +142,56 @@ export function createHand(core) {
     g.words = g.previewEvent ? length(longer, note.start) + (longer > 0 ? ' longer' : ' shorter') : 'As it was';
   }
 
+  // ---- Carrying a note -----------------------------------------------------------------------------------
+  /** The finger has rested on a note, or beside the notes: take that note, or a new one, along from here. */
+  function lift(g) {
+    const {realized} = session.snapshot();
+    if (g.hit) {
+      g.original = findEvent(realized, g.hit);
+      g.originals = core.selection.has(g.hit) ? chosen() : [g.original];
+      Object.assign(g, {tool: 'move', id: g.hit, bounds: groupBounds(g.originals), to: g.original.pitchCurve[0].pitch});
+      g.raw = g.to; g.at = g.from = g.bounds.start;
+      if (!core.selection.has(g.hit)) core.select([g.hit]);
+    } else {
+      Object.assign(g, {tool: 'note', id: core.freshId(), raw: g.startPitch, to: snap.pitch(g.startPitch).pitch});
+      g.at = g.from = snap.on() ? snap.cellStart(g.startTime) : g.startTime;
+      core.select([]);
+    }
+    Object.assign(g, {hand: true, dragged: true, carried: true, rests: [{to: g.to, at: g.at, since: performance.now()}]});
+    core.justDrawn = null;
+    core.emit('editstart');
+  }
+  /** The step and the line nearest to the finger. False when they are the ones it has. */
+  function follow(g, e) {
+    const unit = perPixel(), {view} = camera, was = [g.to, g.at];
+    const pitch = Math.max(view.low, Math.min(view.low + view.range, g.raw + (g.clientY - e.clientY) * unit.pitch)), time = Math.max(0, g.from + (e.clientX - g.clientX) * unit.time);
+    // Halfway between two, a finger that rests would flicker. So it holds on to the one it has a hair longer.
+    const nearer = (next, now, want, hair) => Math.abs(want - next) + Math.min(.12 * Math.abs(next - now), hair) < Math.abs(want - now) ? next : now;
+    g.to = tuned() ? nearer(snap.pitch(pitch).pitch, g.to, pitch, unit.pitch) : clampPitch(pitch);
+    if (snap.on()) { try { g.at = nearer(snap.time(time), g.at, time, 2 * unit.time); } catch { /* no line there */ } } else g.at = time;
+    const apart = tuned() ? Math.abs(step(g.to, pitch > g.to ? 1 : -1) - g.to) : 0;
+    g.between = apart ? Math.max(-.5, Math.min(.5, (pitch - g.to) / apart)) : 0;
+    if (g.to === was[0] && g.at === was[1]) return false;
+    g.rests.push({to: g.to, at: g.at, since: performance.now()});
+    return true;
+  }
+  /** A finger rolls a little as it lifts. Go back to where it rested just before that. True when that is somewhere else. */
+  function settle(g) {
+    const now = performance.now(), {to, at} = g;
+    for (let i = g.rests.length - 1; i >= 0; i--) {
+      const until = g.rests[i + 1]?.since ?? now;
+      if (now - until > LIFTING) break;
+      if (until - g.rests[i].since >= RESTED) { g.to = g.rests[i].to; g.at = g.rests[i].at; break; }
+    }
+    return g.to !== to || g.at !== at;
+  }
+  function carry(g) {
+    if (g.tool === 'note') { g.startPitch = g.to; g.draft = noteAt(g.id, g.at, g.to); return; }
+    g.previewEvents = null;
+    const moves = g.to !== g.original.pitchCurve[0].pitch || g.at !== g.bounds.start;
+    g.moveCommand = moves ? shift(g.originals, g.original, g.to, g.at - g.bounds.start) : null;
+  }
+
   // ---- A tap -------------------------------------------------------------------------------------------
   /** Choose the note under the finger. Beside the notes, let go of the chosen ones; with none chosen, or right
    * after adding one, return the note to add there. */
@@ -151,9 +205,12 @@ export function createHand(core) {
       return null;
     }
     if (core.selection.size && !(core.justDrawn && core.selection.has(core.justDrawn))) { core.several = false; core.select([]); return null; }
-    const start = snap.on() ? snap.cellStart(g.startTime) : g.startTime, wanted = start + beat(start);
-    const end = snap.on() ? snap.time(wanted, {minSeconds: start + SHORTEST}) : wanted;
-    return createNote({id: core.freshId(), start, duration: end - start, pitch: snap.pitch(g.startPitch).pitch});
+    return noteAt(core.freshId(), snap.on() ? snap.cellStart(g.startTime) : g.startTime, snap.pitch(g.startPitch).pitch);
+  }
+  /** A new note, a beat long. */
+  function noteAt(id, start, pitch) {
+    const wanted = start + beat(start), end = snap.on() ? snap.time(wanted, {minSeconds: start + SHORTEST}) : wanted;
+    return createNote({id, start, duration: end - start, pitch});
   }
 
   // ---- For a page's buttons ----------------------------------------------------------------------------
@@ -195,5 +252,5 @@ export function createHand(core) {
     return changed;
   });
 
-  return {far, decide, move, resize, tap, length, hear, nudge, stretch};
+  return {far, decide, move, resize, lift, follow, settle, carry, tap, length, hear, nudge, stretch};
 }

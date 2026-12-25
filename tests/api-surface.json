@@ -50,6 +50,7 @@
     "zoom"
   ],
   "events": [
+    "carry",
     "clipboard",
     "edit",
     "editstart",
