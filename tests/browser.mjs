@@ -145,7 +145,7 @@ const checks = {
       roll.setView({start: 0, span: 20, low: 6000, range: 8400}, {explicit: true}); roll.setTool('hand');
       window.drag = async (from, dx, dy) => {   // and what it says on the way
         let said = ''; finger(1, 'down', from.x, from.y); await frame();
-        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); await frame(); }
+        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); if (i > 5) await frame(); }   // at once: a finger that rests first carries the note
         const box = document.querySelector('.xenroll-tip'); if (!box.hidden) said = box.innerText.trim();
         finger(1, 'up', from.x + dx, from.y + dy); await frame(); return said;
       };
@@ -180,7 +180,7 @@ const checks = {
       roll.setView({start: 0, span: 20, low: 6000, range: 8400}, {explicit: true}); roll.setTool('hand');
       window.drag = async (from, dx, dy) => {
         finger(1, 'down', from.x, from.y); await frame();
-        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); await frame(); }
+        for (let i = 1; i <= 8; i++) { finger(1, 'move', from.x + dx * i / 8, from.y + dy * i / 8); if (i > 5) await frame(); }   // at once: a finger that rests first carries the note
         const said = document.querySelector('.xenroll-tip').innerText.trim(); finger(1, 'up', from.x + dx, from.y + dy); await frame(); return said;
       };
       window.tap = async p => { finger(1, 'down', p.x, p.y); await frame(); finger(1, 'up', p.x, p.y); await frame(); };
@@ -228,6 +228,58 @@ const checks = {
     for (const id of ['a', 'b', 'c']) { assert.equal(seen[id].length, 2); for (const k of seen[id]) assert.equal(k.over, false, id + ' ' + JSON.stringify(k)); }
     assert.ok(Math.abs(seen.c[0].off) < 1 && Math.abs(seen.c[1].off) < 1, 'beside its ends when there is room');
     assert.ok(seen.a[1].off > 20, 'below'); assert.ok(seen.b[1].off < -20, 'above at the bottom'); assert.ok(seen.shorter < .5);
+  },
+
+  async 'a finger that rests carries a note right under it, and the page hears where it is'({run}) {
+    await run(() => {
+      const context = project.proposeTonalContext(null, {kind: 'create', spec: {kind: 'equal', referenceId: 'edo', period: '2/1', divisions: '31', newRoot: true, rootId: 'root', rootHz: 220, mode: '', transpose: '1/1'}}).context;
+      window.at = n => hzToPitch(220) + n * 1200 / 31;
+      make({notes: [['a', 2.4, 1.2, at(0)], ['b', 6, 1.2, at(5)]], music: {tempo: 100, context, grids: [{id: 'main', grid: project.presetGrid('4/4', '2')}]}});
+      session.configure({snapSource: 'tonal', rhythmTargets: 'all', pitchTargets: context.collection.references[0].members.map(m => ({referenceId: 'edo', memberId: m.id}))});
+      roll.setView({start: 0, span: 20, low: 6000, range: 8400}, {explicit: true}); roll.setTool('hand');
+      window.rest = ms => new Promise(done => setTimeout(done, ms));
+      window.told = []; roll.on('carry', c => told.push(c));
+      // Where the note is drawn, against where the finger is.
+      window.middle = () => { const r = (roll.element.querySelector('.draft') ?? roll.element.querySelector('[data-event-id=a]')).getBoundingClientRect(); return {x: r.x, y: r.y + r.height / 2}; };
+      window.carry = async (from, path, up = path.at(-1)) => {
+        finger(1, 'down', from.x, from.y); await rest(260); const m = middle(), off = {x: m.x - from.x, y: m.y - from.y}; let far = {x: 0, y: 0}, x = from.x, y = from.y;
+        for (const [dx, dy] of path) for (let i = 1, sx = x, sy = y; i <= 12; i++) {
+          x = sx + (from.x + dx - sx) * i / 12; y = sy + (from.y + dy - sy) * i / 12; finger(1, 'move', x, y); await frame(); await frame();
+          const n = middle(); far = {x: Math.max(far.x, Math.abs(n.x - x - off.x)), y: Math.max(far.y, Math.abs(n.y - y - off.y))};
+        }
+        await rest(200); if (up !== path.at(-1)) { finger(1, 'move', from.x + up[0], from.y + up[1]); await frame(); }
+        finger(1, 'up', from.x + up[0], from.y + up[1]); await frame(); return far;
+      };
+    });
+    const pitch = n => run(n => at(n), n);
+    const seen = await run(async () => {
+      const out = {}, unit = () => ({x: roll.geometry().plot.width / roll.geometry().pixel.x / 20, y: roll.geometry().plot.height / roll.geometry().pixel.y / 8400}), px = unit(), step = 1200 / 31 * px.y, line = .3 * px.x, a = () => spot(note('a').start + .5, note('a').pitchCurve[0].pitch);
+      out.step = step; out.line = line;
+      out.far = await carry(a(), [[0, -step * 40], [line * 6, step * 20], [line * 4, -step * 7]]); out.a = note('a'); out.b = note('b'); out.steps = steps(); out.chosen = [...roll.selection];
+      out.phases = [...new Set(told.map(c => c.phase))]; out.isNew = told.some(c => c.isNew); const last = told.at(-1); out.last = {start: last.note.start, pitch: last.note.pitchCurve[0].pitch}; out.between = Math.max(...told.map(c => Math.abs(c.between)));
+      // It rests on 3 steps up, and rolls on by two more while it lifts.
+      const before = note('a').pitchCurve[0].pitch; await carry(a(), [[0, -step * 3]], [1, -step * 5]); out.rolled = (note('a').pitchCurve[0].pitch - before) * 31 / 1200;
+      // Held and let go: chosen, and nothing changed.
+      roll.select([]); const count = steps(); await carry(a(), [[0, 0]]); out.still = [steps() - count, [...roll.selection]];
+      // Beside the notes it is a new one, a beat long.
+      const had = events().length; told.length = 0; out.farNew = await carry(spot(12.05, at(-20)), [[line * 2, -step * 9]]); out.new = events().find(e => e.start > 11); out.count = events().length - had; out.newTold = told.every(c => c.isNew); out.newSteps = steps() - count;
+      // A second finger, or Escape, puts everything back.
+      const was = JSON.stringify(events()), marks = steps(); told.length = 0; let q = a(); finger(1, 'down', q.x, q.y); await rest(220); finger(1, 'move', q.x, q.y - 30); await frame(); finger(2, 'down', q.x + 90, q.y); await frame(); finger(1, 'up', q.x, q.y - 30); finger(2, 'up', q.x + 90, q.y); await frame();
+      out.pinched = [JSON.stringify(events()) === was, steps() === marks, told.at(-1).phase];
+      finger(1, 'down', q.x, q.y); await rest(220); finger(1, 'move', q.x, q.y - 30); await frame(); roll.cancel(); finger(1, 'up', q.x, q.y - 30); await frame(); out.cancelled = [JSON.stringify(events()) === was, steps() === marks];
+      // A finger that goes at once does what it did, and a tap is a tap.
+      told.length = 0; finger(1, 'down', q.x, q.y); await frame(); for (let i = 1; i <= 8; i++) { finger(1, 'move', q.x, q.y - 15 * i / 8); if (i > 5) await frame(); } await rest(220); finger(1, 'up', q.x, q.y - 15); await frame(); out.quick = [told.length, (note('a').pitchCurve[0].pitch - JSON.parse(was).find(e => e.id === 'a').pitchCurve[0].pitch) * 31 / 1200];
+      out.log = log.filter(l => l[2] === true && l[0] === 'notice'); return out;
+    });
+    assert.ok(seen.step < 3 && seen.far.y <= seen.step * .75 + .5, 'up and down it stays with the finger: ' + JSON.stringify(seen)); assert.ok(seen.far.x <= seen.line * .75 + .5, 'and sideways ' + seen.far.x);
+    near(seen.a.pitchCurve[0].pitch, await pitch(7), 1e-6, 'seven steps up'); near(seen.a.start, 3.6, 1e-9, 'four lines later'); near(seen.a.duration, 1.2, 1e-9, 'as long as it was');
+    assert.equal(seen.b.start, 6); assert.equal(seen.steps, 1); assert.deepEqual(seen.chosen, ['a']);
+    assert.deepEqual(seen.phases, ['start', 'move', 'end']); assert.equal(seen.isNew, false); near(seen.last.start, 3.6, 1e-9, 'told'); near(seen.last.pitch, await pitch(7), 1e-6, 'told'); assert.ok(seen.between <= .5);
+    near(seen.rolled, 3, 1e-6, 'where it rested'); assert.deepEqual(seen.still, [0, ['a']]);
+    assert.equal(seen.count, 1); assert.ok(seen.newTold); assert.equal(seen.newSteps, 1); near(seen.new.pitchCurve[0].pitch, await pitch(-11), 1e-6, 'new'); near(seen.new.start, 12.6, 1e-9, 'new'); near(seen.new.duration, .6, 1e-9, 'a beat');
+    assert.ok(seen.farNew.y <= seen.step * 1.3 + .5 && seen.farNew.x <= seen.line * .75 + .5, JSON.stringify(seen.farNew));
+    assert.deepEqual(seen.pinched, [true, true, 'cancel']); assert.deepEqual(seen.cancelled, [true, true]);
+    assert.equal(seen.quick[0], 0); near(seen.quick[1], 1, 1e-6, 'one slow step'); assert.deepEqual(seen.log, []);
   },
 
   async 'both ends resize, and the other end stays'({run, drag, middle}) {

@@ -15,7 +15,7 @@ import {createTip} from './tip.mjs';
 import {fitEvents} from './viewport.mjs';
 import {node} from './dom.mjs';
 
-const EVENTS = ['view', 'notes', 'edit', 'editstart', 'clipboard', 'tool', 'pointer', 'press', 'seek', 'timeline', 'notice'];
+const EVENTS = ['view', 'notes', 'edit', 'editstart', 'clipboard', 'tool', 'pointer', 'carry', 'press', 'seek', 'timeline', 'notice'];
 const report = globalThis.reportError?.bind(globalThis) ?? (error => setTimeout(() => { throw error; }));
 let count = 0;
 

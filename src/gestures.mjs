@@ -11,6 +11,7 @@ import {groupBounds, marqueeIds, selectionRect} from './selection.mjs';
 import {clamp, node} from './dom.mjs';
 
 const SHORTEST = .025;   // seconds
+const HOLD = 170;        // milliseconds before a finger that rests carries a note
 const draws = tool => tool === 'note' || tool === 'curve';
 
 export function createGestures(core) {
@@ -137,6 +138,8 @@ export function createGestures(core) {
     } else if (tool === 'hand') {
       core.gesture = {pointer: e.pointerId, tool: 'hand', contact: e, startTime: t, startPitch: pitch, clientX: e.clientX, clientY: e.clientY, ...before, touch, guideBeats: new Map(),
         grip, hit: grip ? null : core.notes.at(p, touch ? 23 : 10)[0] ?? null};
+      const g = core.gesture;
+      if (touch && !grip && !core.several) g.rest = setTimeout(() => lift(g), HOLD);
     } else if (tool === 'select') {
       const additive = e.shiftKey || touch, left = e.target.closest('[data-left-resize-id]')?.dataset.leftResizeId;
       const resize = e.shiftKey ? null : left ?? e.target.closest('[data-resize-id]')?.dataset.resizeId;
@@ -177,9 +180,35 @@ export function createGestures(core) {
     return true;
   }
 
+  // With the hand tool, a finger that has rested carries the note under it, or a new one.
+  function lift(g) {
+    if (core.gesture !== g || g.tool !== 'hand') return;
+    try {
+      hand.lift(g);
+      if (g.tool === 'note' || g.originals.length === 1) sound(g, g.to, 'touch');
+      hand.follow(g, g.reached ?? g);
+      place(g);
+    } catch (error) { abort(); notice(error.message, {error: true}); return; }
+    carried(g, 'start');
+    core.drawNotes();
+  }
+  // Prepare the edit for where the note is now.
+  function place(g) {
+    if (g.prepared) session.cancel(g.prepared);
+    g.prepared = null; g.moveCommand = null;
+    hand.carry(g);
+    prepare(g);
+    retune(g, g.to);
+  }
+  function carried(g, phase) {
+    const note = g.draft ?? g.previewEvents?.get(g.id) ?? g.original;
+    emit('carry', {phase, note, isNew: !!g.draft, between: g.between ?? 0, clientX: g.reached?.clientX ?? g.clientX, clientY: g.reached?.clientY ?? g.clientY});
+  }
+
   function update(e) {
     let g = core.gesture;
     if (!g || e.pointerId !== g.pointer) return;
+    g.reached = {clientX: e.clientX, clientY: e.clientY};
     if (g.tool === 'hand') {
       if (!hand.far(e, g)) return;
       if (g.grip || g.hit) {
@@ -195,6 +224,13 @@ export function createGestures(core) {
     }
     const p = point(e), t = timeAt(p.x), pitch = pitchAt(p.y);
     if (g.tool === 'erase') { erase(g, e); return; }
+    if (g.carried) {
+      g.lastPointer = {x: e.clientX, y: e.clientY};
+      try { if (hand.follow(g, e)) { g.error = null; place(g); say(p); core.queueNotes(); } }
+      catch (error) { g.error = error; g.prepared = null; g.previewEvents = null; notice(error.message, {error: true}); core.queueNotes(); }
+      carried(g, 'move');
+      return;
+    }
     if (g.tool === 'seek') { g.target = t; g.lastPointer = {x: e.clientX, y: e.clientY}; core.movePlayhead(t); emit('seek', {phase: 'move', time: t}); return; }
     try {
       if (g.prepared) session.cancel(g.prepared);
@@ -285,6 +321,8 @@ export function createGestures(core) {
   function end(e) {
     const g = core.gesture;
     if (g.lastPointer?.x !== e.clientX || g.lastPointer?.y !== e.clientY) update(e);
+    if (g.carried && !g.error && hand.settle(g)) try { place(g); } catch (error) { g.error = error; }
+    clearTimeout(g.rest);
     core.gesture = null;
     if (g.error) g.voice?.release(); else g.voice?.finish();
     if (g.tool === 'seek') { letGo(e.pointerId); emit('seek', {phase: 'end', time: g.target}); return; }
@@ -293,6 +331,7 @@ export function createGestures(core) {
       finish(g);
     } catch (error) { restore(g); notice(error.message, {error: true}); }
     letGo(e.pointerId);
+    if (g.carried) carried(g, 'end');
     core.render();
   }
   /** Drop what the pointer is doing. `redraw` false leaves the drawing to the caller. */
@@ -300,11 +339,12 @@ export function createGestures(core) {
     const g = core.gesture;
     if (!g) return;
     core.gesture = null;
-    cancelAnimationFrame(g.waiting);
+    cancelAnimationFrame(g.waiting); clearTimeout(g.rest);
     g.voice?.release();
     if (g.prepared && redraw) session.cancel(g.prepared);
     restore(g);
     if (g.tool === 'seek') { core.movePlayhead(g.origin); emit('seek', {phase: 'cancel', time: g.origin}); }
+    if (g.carried) carried(g, 'cancel');
     if (!keepCapture) letGo(g.pointer);
     if (redraw) core.drawNotes();
   }
