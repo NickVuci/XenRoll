@@ -172,6 +172,7 @@ export function createNotes(core) {
   }
 
   // The hand tool has a round grip off each end instead, so a finger on it doesn't hide the note.
+  // Where the edge of the drawing keeps one from going past the end, it goes below the note, or above it at the bottom.
   function drawGrips(project, gesture, size) {
     if (core.selection.size !== 1 || !size.width || !size.height || gesture && gesture.tool !== 'resize' && gesture.tool !== 'hand') return;
     const stored = findEvent(project, core.selection.values().next().value), e = stored && shape(stored, gesture);
@@ -180,7 +181,8 @@ export function createNotes(core) {
     for (const [side, px, pitch] of [['left', x(e.start) - 20 * sx, e.pitchCurve[0].pitch], ['right', x(e.start + e.duration) + 20 * sx, e.pitchCurve.at(-1).pitch]]) {
       const cy = y(pitch);
       if (cy < plot.top || cy > plot.bottom || px < plot.left - 40 * sx || px > plot.right + 40 * sx) continue;
-      const grip = node('g', {class: 'grip', 'data-grip': side, transform: `translate(${Math.max(edge, Math.min(WIDTH - edge, px))} ${cy}) scale(${sx} ${sy})`});
+      const across = Math.max(edge, Math.min(WIDTH - edge, px)), aside = Math.abs(across - px) > 3 * sx ? (cy + 45 * sy > plot.bottom ? -26 : 26) * sy : 0;
+      const grip = node('g', {class: 'grip', 'data-grip': side, transform: `translate(${across} ${cy + aside}) scale(${sx} ${sy})`});
       grip.append(node('circle', {class: 'grip-reach', r: 24}), node('circle', {class: 'grip-knob', r: 17}), node('path', {d: 'M-4 -5l-5 5 5 5M4 -5l5 5-5 5'}));
       grips.append(grip);
     }
